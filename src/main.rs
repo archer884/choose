@@ -1,7 +1,7 @@
 use std::io::{self, Read};
 
 use clap::Parser;
-use rand::prelude::SliceRandom;
+use rand::prelude::{IndexedRandom, SliceRandom};
 use squirrel_rng::SquirrelRng;
 
 #[derive(Clone, Debug, Parser)]
