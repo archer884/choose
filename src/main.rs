@@ -1,4 +1,4 @@
-use std::io::{self, Read};
+use std::io::{self, BufWriter, Read, Write};
 
 use clap::Parser;
 use rand::prelude::{IndexedRandom, SliceRandom};
@@ -19,37 +19,44 @@ struct Args {
 }
 
 fn main() {
-    if let Err(e) = run(&Args::parse()) {
-        eprintln!("{}", e);
-        std::process::exit(1);
+    match run(&Args::parse()) {
+        // A closed pipe (e.g. `choose -s | head`) just means the reader is done.
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
     }
 }
 
 fn run(args: &Args) -> io::Result<()> {
     let content = read_stdin()?;
-    let mut choices: Vec<_> = if let Some(exclude) = &args.exclude {
-        content
-            .lines()
-            .filter(|&line| !line.starts_with(exclude))
-            .collect()
-    } else {
-        content.lines().collect()
-    };
+    let mut choices: Vec<_> = content
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .filter(|line| {
+            args.exclude
+                .as_deref()
+                .is_none_or(|prefix| !line.starts_with(prefix))
+        })
+        .collect();
 
     let mut rng = SquirrelRng::new();
+    let mut out = BufWriter::new(io::stdout().lock());
 
     if args.shuffle {
         choices.shuffle(&mut rng);
         for item in choices {
-            println!("{}", item);
+            writeln!(out, "{item}")?;
         }
     } else {
-        for &item in choices.choose_multiple(&mut rng, args.count.unwrap_or(1)) {
-            println!("{}", item);
+        for &item in choices.sample(&mut rng, args.count.unwrap_or(1)) {
+            writeln!(out, "{item}")?;
         }
     }
 
-    Ok(())
+    out.flush()
 }
 
 fn read_stdin() -> io::Result<String> {
